@@ -1,0 +1,37 @@
+name: Validate extension
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate manifest.json is well-formed
+        run: node -e "JSON.parse(require('fs').readFileSync('manifest.json', 'utf8')); console.log('manifest.json OK')"
+
+      - name: Check JS syntax
+        run: |
+          for f in content-script.js popup.js; do
+            node --check "$f" && echo "$f OK"
+          done
+
+      - name: Confirm required manifest fields
+        run: |
+          node -e "
+            const m = JSON.parse(require('fs').readFileSync('manifest.json', 'utf8'));
+            const required = ['manifest_version', 'name', 'version', 'permissions', 'action', 'icons'];
+            const missing = required.filter((k) => !(k in m));
+            if (missing.length) { console.error('Missing manifest fields:', missing); process.exit(1); }
+            if (m.manifest_version !== 3) { console.error('manifest_version must be 3'); process.exit(1); }
+            console.log('Required manifest fields present, manifest_version 3');
+          "
+
+      - name: Confirm icon files exist at declared sizes
+        run: |
+          for size in 16 48 128; do
+            test -f "icons/icon${size}.png" && echo "icons/icon${size}.png present" || (echo "Missing icons/icon${size}.png" && exit 1)
+          done
